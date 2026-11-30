@@ -27,7 +27,7 @@ public class MainActivity extends ComponentActivity {
   private PreviewView preview; private TextView status, blurText;
   private Button shutter, flip, modePhoto, modePortrait, modeVideo, quality;
   private SeekBar blurBar; private Switch lights;
-  private ProcessCameraProvider provider; private Camera camera;
+  private ProcessCameraProvider provider; private androidx.camera.core.Camera camera;
   private ImageCapture photo; private VideoCapture<Recorder> video;
   private Recording recording; private boolean busy=false, front=false, hd=true;
   private volatile boolean protect=true; private volatile long generation=0;
