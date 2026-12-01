@@ -173,7 +173,7 @@ public class MainActivity extends ComponentActivity {
   void shadowDialog(){if(busy||exporting||recording!=null||countdown!=null)return;LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(dp(4),dp(10),dp(4),dp(10));
     TextView t=label("Claridade do ambiente: "+shadowLift+"%",18);p.addView(t);
     TextView hint=label("Recupera sombras e tons médios, preservando lâmpadas. O vídeo corrigido é exportado após gravar.",13);p.addView(hint);
-    Switch live=new Switch(this);live.setText("Claridade ao vivo (GPU)");live.setTextColor(-1);live.setChecked(liveLight&&gpuPreview);live.setEnabled(gpuPreview);p.addView(live);live.setOnCheckedChangeListener((v,on)->{liveLight=on;refreshLiveEffect();});
+    TextView note=label("A recuperação de sombras é aplicada ao arquivo final. A prévia ao vivo permanece sem filtro para manter a câmera fluida.",13);p.addView(note);
     SeekBar b=newSlider();b.setMax(100);b.setProgress(shadowLift);p.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean u){shadowLift=n;t.setText("Claridade do ambiente: "+n+"%");shadowBtn.setText("HDR "+n+"%");}});
     showPanel("TBX HDR • Claridade",p,"Concluir",null);}
   void styleDialog(){String[] options={"Natural","Luz suave","Contraste suave"};new AlertDialog.Builder(this).setTitle("Estilo do retrato").setSingleChoiceItems(options,portraitStyle,(d,n)->{portraitStyle=n;d.dismiss();}).setNeutralButton(sounds?"Desligar sons":"Ligar sons",(d,n)->sounds=!sounds).setNegativeButton("Fechar",null).show();}
@@ -248,7 +248,7 @@ public class MainActivity extends ComponentActivity {
         catch(Exception e){provider.unbindAll();camera=provider.bindToLifecycle(this,sel,p,photo);say("Foto • análise de luz indisponível");}
       }
     }catch(Exception e){say("Falha ao abrir a câmera: "+e.getMessage());}
-    if(camera!=null){exposure=0;applyEV(manualLight?manualEV:0);}refreshLiveEffect();
+    if(camera!=null){exposure=0;applyEV(manualLight?manualEV:0);}
   }
   void hidePortrait(){if(portraitPreview!=null){portraitPreview.setVisibility(View.GONE);portraitPreview.setImageDrawable(null);}}
   void applyEV(float ev){if(camera==null)return;ExposureState state=camera.getCameraInfo().getExposureState();if(!state.isExposureCompensationSupported())return;double step=state.getExposureCompensationStep().doubleValue();if(step<=0)return;Range<Integer> r=state.getExposureCompensationRange();int index=Math.max(r.getLower(),Math.min(r.getUpper(),(int)Math.round(ev/step)));if(index!=exposure||ev==0){exposure=index;camera.getCameraControl().setExposureCompensationIndex(index);}}
@@ -287,7 +287,7 @@ public class MainActivity extends ComponentActivity {
       public void onImageSaved(ImageCapture.OutputFileResults r){processPortrait(file,strength);}
     });
   }
-  void finishPhoto(String s){busy=false;shutter.setEnabled(true);updateButtons();refreshLiveEffect();refreshThumbnail();say(s);}
+  void finishPhoto(String s){busy=false;shutter.setEnabled(true);updateButtons();refreshThumbnail();say(s);}
   void processPortrait(File file,int strength){
     Bitmap source=null;
     try{
