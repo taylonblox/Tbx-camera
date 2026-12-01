@@ -24,13 +24,27 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Prepare permanent signing key if configured
+        env:
+          TBX_SIGNING_KEY_B64: ${{ secrets.TBX_SIGNING_KEY_B64 }}
+        run: |
+          if [ -n "$TBX_SIGNING_KEY_B64" ]; then
+            umask 077
+            printf '%s' "$TBX_SIGNING_KEY_B64" | base64 --decode > "$RUNNER_TEMP/tbx-signing.p12"
+            echo "TBX_SIGNING_KEY_PATH=$RUNNER_TEMP/tbx-signing.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Permanent key not configured; this is a temporary debug-signed build."
+          fi
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tbx-signing.p12"
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk TBX-Camera-V2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk TBX-Camera-V3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: TBX-Camera-V2
-          path: TBX-Camera-V2.apk
+          name: TBX-Camera-V3
+          path: TBX-Camera-V3.apk
           retention-days: 7
           if-no-files-found: error
