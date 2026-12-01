@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'studio.tbx.camera'
  compileSdk 35
- defaultConfig { applicationId 'studio.tbx.camera'; minSdk 29; targetSdk 35; versionCode 4; versionName '3.1.0' }
+ defaultConfig { applicationId 'studio.tbx.camera'; minSdk 29; targetSdk 35; versionCode 5; versionName '4.0.0' }
  def permanentKey = System.getenv('TBX_SIGNING_KEY_PATH')
  if (permanentKey != null && file(permanentKey).exists()) {
    signingConfigs {

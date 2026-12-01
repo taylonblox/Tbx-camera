@@ -73,6 +73,7 @@ public class MainActivity extends ComponentActivity {
   private boolean previewReady=false;
   private volatile boolean livePortrait=false;private volatile int shadowLift=55;
   private volatile int captureLift=55;private Button shadowBtn;private Switch previewToggle;
+  private LinearLayout portraitTools,editTools;private Button bokehBtn;private volatile boolean circleBokeh=true,studioLight=false;private volatile int cinema=0;private ImageView galleryThumb;
   private final ExecutorService worker=Executors.newSingleThreadExecutor();
   private final ExecutorService analysisWorker=Executors.newSingleThreadExecutor();
   private Segmenter segmenter;
@@ -87,6 +88,7 @@ public class MainActivity extends ComponentActivity {
     try{tones=new ToneGenerator(AudioManager.STREAM_SYSTEM,40);}catch(Exception ignored){}
     LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.BLACK);
     if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(0,b.top,0,b.bottom);return i;});
+    LinearLayout header=new LinearLayout(this);header.setPadding(dp(16),dp(2),dp(12),0);header.setGravity(Gravity.CENTER_VERTICAL);TextView brand=label("TBX Camera",21);brand.setTypeface(null,android.graphics.Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,dp(37),1));Button settings=button("⚙",()->settingsDialog());settings.setTextSize(22);header.addView(settings,new LinearLayout.LayoutParams(dp(48),dp(37)));root.addView(header);
     LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
     flashBtn=button("☀ Cor",()->flashDialog());quality=button("1080p",()->{if(canChange()){hd=!hd;quality.setText(hd?"1080p":"720p");if(mode==2)bind();}});
     nightBtn=button("☾",()->{if(canChange()){night=!night;nightBtn.setTextColor(night?0xffffd36a:-1);bind();}});
@@ -110,19 +112,31 @@ public class MainActivity extends ComponentActivity {
     root.addView(finder,new LinearLayout.LayoutParams(-1,0,1));
     ScaleGestureDetector zoom=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){public boolean onScale(ScaleGestureDetector d){if(camera!=null&&camera.getCameraInfo().getZoomState().getValue()!=null){ZoomState z=camera.getCameraInfo().getZoomState().getValue();setZoom(z.getZoomRatio()*d.getScaleFactor());}return true;}});
     preview.setOnTouchListener((v,e)->{zoom.onTouchEvent(e);if(e.getAction()==MotionEvent.ACTION_UP&&!zoom.isInProgress()&&camera!=null){MeteringPoint p=preview.getMeteringPointFactory().createPoint(e.getX(),e.getY());camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).setAutoCancelDuration(3,TimeUnit.SECONDS).build());v.performClick();}return true;});
-    status=label("Iniciando câmera…",12);status.setGravity(Gravity.CENTER);root.addView(status);
+    status=label("Iniciando câmera…",11);status.setGravity(Gravity.CENTER);status.setPadding(0,0,0,0);root.addView(status);
     blurText=label("Desfoque • 80%",13);blurText.setGravity(Gravity.CENTER);root.addView(blurText);
     blurBar=new SeekBar(this);blurBar.setMax(100);blurBar.setProgress(80);blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean u){blur=p;blurStrength=p;blurText.setText("Desfoque • "+p+"%");if(p==0)hidePortrait();}});root.addView(blurBar);
-    previewToggle=new Switch(this);previewToggle.setText("Prévia do desfoque (experimental)");previewToggle.setTextColor(-1);previewToggle.setChecked(false);previewToggle.setOnCheckedChangeListener((v,on)->{livePortrait=on;if(!on)hidePortrait();});root.addView(previewToggle);
-    LinearLayout adjustments=new LinearLayout(this);zoomBtn=button("1× Zoom",()->zoomDialog());lightBtn=button("◐ Luz",()->lightDialog());Button style=button("✦ Estilo",()->styleDialog());shadowBtn=button("☀ Sombras",()->shadowDialog());add(adjustments,zoomBtn);add(adjustments,lightBtn);add(adjustments,shadowBtn);add(adjustments,style);root.addView(adjustments);
-    LinearLayout tools=new LinearLayout(this);overlayBtn=button("＋ Foto",()->chooseSticker());pauseBtn=button("Ⅱ Pausar",()->pauseVideo());trimBtn=button("✂ Cortar",()->trimDialog());add(tools,overlayBtn);add(tools,pauseBtn);add(tools,trimBtn);root.addView(tools);
+    previewToggle=new Switch(this);previewToggle.setText("Prévia do desfoque (experimental)");previewToggle.setTextColor(-1);previewToggle.setChecked(false);previewToggle.setOnCheckedChangeListener((v,on)->{livePortrait=on;if(!on)hidePortrait();});previewToggle.setVisibility(View.GONE);
+    LinearLayout adjustments=new LinearLayout(this);zoomBtn=button("1×",()->zoomDialog());lightBtn=button("◐ Luz",()->lightDialog());shadowBtn=button("HDR",()->shadowDialog());add(adjustments,zoomBtn);add(adjustments,lightBtn);add(adjustments,shadowBtn);root.addView(adjustments);
+    HorizontalScrollView rail=new HorizontalScrollView(this);rail.setHorizontalScrollBarEnabled(false);
+    portraitTools=new LinearLayout(this);portraitTools.setPadding(dp(7),0,dp(7),0);
+    bokehBtn=chip("◉\nBokeh",()->bokehDialog());portraitTools.addView(bokehBtn);
+    portraitTools.addView(chip("☀\nEstúdio",()->studioDialog()));portraitTools.addView(chip("▱\nDesfoque",()->depthDialog()));portraitTools.addView(chip("▣\nCinema",()->cinemaDialog()));portraitTools.addView(chip("HDR\nTBX Light",()->shadowDialog()));portraitTools.addView(chip("☾\nNoite",()->{if(canChange()){night=!night;nightBtn.setTextColor(night?0xffffd36a:-1);bind();}}));
+    rail.addView(portraitTools);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-1,dp(64),Gravity.BOTTOM);finder.addView(rail,rp);
+    editTools=new LinearLayout(this);overlayBtn=button("＋ Foto",()->chooseSticker());pauseBtn=button("Ⅱ Pausar",()->pauseVideo());trimBtn=button("✂ Cortar",()->trimDialog());add(editTools,overlayBtn);add(editTools,pauseBtn);add(editTools,trimBtn);root.addView(editTools);
     LinearLayout modes=new LinearLayout(this);modePhoto=button("FOTO",()->selectMode(0));modePortrait=button("RETRATO",()->selectMode(1));modeVideo=button("VÍDEO",()->selectMode(2));add(modes,modePortrait);add(modes,modePhoto);add(modes,modeVideo);root.addView(modes);
     LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);controls.setPadding(dp(14),dp(3),dp(14),dp(8));
-    Button gallery=button("▧ Galeria",()->openGallery());shutter=button("●",()->trigger());flip=button("↻ Virar",()->{if(canChange()){front=!front;updateFlash();bind();updateButtons();}});
-    controls.addView(gallery,new LinearLayout.LayoutParams(0,dp(58),1));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(74),dp(74));sp.setMargins(dp(20),0,dp(20),0);controls.addView(shutter,sp);controls.addView(flip,new LinearLayout.LayoutParams(0,dp(58),1));root.addView(controls);
-    setContentView(root);updateButtons();
+    galleryThumb=new ImageView(this);galleryThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);galleryThumb.setImageResource(android.R.drawable.ic_menu_gallery);galleryThumb.setBackground(round(0xff242424,13));galleryThumb.setClipToOutline(true);galleryThumb.setContentDescription("Galeria");galleryThumb.setOnClickListener(v->openGallery());shutter=button("",()->trigger());flip=button("↻",()->{if(canChange()){front=!front;updateFlash();bind();updateButtons();}});
+    controls.setGravity(Gravity.CENTER);controls.addView(galleryThumb,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(78),dp(78));sp.setMargins(dp(40),0,dp(40),0);controls.addView(shutter,sp);flip.setTextSize(28);controls.addView(flip,new LinearLayout.LayoutParams(dp(54),dp(54)));root.addView(controls);
+    setContentView(root);updateButtons();refreshThumbnail();
     if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},1);else startCamera();
   }
+  Button chip(String title,Runnable action){Button b=button(title,action);b.setTextSize(11);b.setBackground(round(0xdd262626,15));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(78),dp(56));lp.setMargins(dp(3),dp(4),dp(3),dp(4));b.setLayoutParams(lp);return b;}
+  void settingsDialog(){if(!canChange())return;String[] opts={"Prévia do desfoque: "+(livePortrait?"ligada":"desligada"),"Sobrepor imagem","Estilo original","Temporizador","Sons: "+(sounds?"ligados":"desligados")};new AlertDialog.Builder(this).setTitle("Configurações da câmera").setItems(opts,(d,n)->{if(n==0){livePortrait=!livePortrait;previewToggle.setChecked(livePortrait);if(!livePortrait)hidePortrait();}else if(n==1)chooseSticker();else if(n==2)styleDialog();else if(n==3)timerDialog();else sounds=!sounds;}).show();}
+  void bokehDialog(){if(!canChange())return;new AlertDialog.Builder(this).setTitle("Formato das luzes do fundo").setSingleChoiceItems(new String[]{"Desfoque original","Bokeh circular"},circleBokeh?1:0,(d,n)->{circleBokeh=n==1;bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);d.dismiss();}).setNegativeButton("Fechar",null).show();}
+  void depthDialog(){if(!canChange())return;LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(dp(18),dp(8),dp(18),dp(8));TextView t=label("Intensidade: "+blur+"%",16);p.addView(t);SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(blur);p.addView(bar);bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean u){blurBar.setProgress(v);t.setText("Intensidade: "+v+"%");}});new AlertDialog.Builder(this).setTitle("Desfoque do fundo").setView(p).setPositiveButton("Concluir",null).show();}
+  void studioDialog(){if(!canChange())return;new AlertDialog.Builder(this).setTitle("Luz de estúdio • foto salva").setSingleChoiceItems(new String[]{"Desligada","Preenchimento suave"},studioLight?1:0,(d,n)->{studioLight=n==1;d.dismiss();}).setNegativeButton("Fechar",null).show();}
+  void cinemaDialog(){if(!canChange())return;new AlertDialog.Builder(this).setTitle("Cinema • foto salva").setSingleChoiceItems(new String[]{"Original","Quente","Frio","Filme suave"},cinema,(d,n)->{cinema=n;d.dismiss();}).setNegativeButton("Fechar",null).show();}
+  void refreshThumbnail(){if(galleryThumb==null)return;galleryWorker.execute(()->{try{Uri u=lastMedia;if(u==null){ArrayList<GalleryEntry> entries=new ArrayList<>();readGallery(entries,false);readGallery(entries,true);entries.sort((a,b)->Long.compare(b.time,a.time));if(!entries.isEmpty())u=entries.get(0).uri;}if(u!=null){Bitmap b=getContentResolver().loadThumbnail(u,new Size(128,128),null);runOnUiThread(()->{if(!isDestroyed())galleryThumb.setImageBitmap(b);});}}catch(Exception ignored){}});}
   boolean canChange(){return recording==null&&!busy&&!exporting&&countdown==null;}
   GradientDrawable round(int c,int r){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(r));return d;}
   void tone(int t){if(sounds&&tones!=null)try{tones.startTone(t,90);}catch(Exception ignored){}}
@@ -177,12 +191,12 @@ public class MainActivity extends ComponentActivity {
   void add(LinearLayout l,Button b){l.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));}
   void say(String s){status.setText(s);}
   void updateButtons(){
-    modePhoto.setTextColor(mode==0?0xffffd36a:-1);modePortrait.setTextColor(mode==1?0xffffd36a:-1);modeVideo.setTextColor(mode==2?0xffffd36a:-1);
-    blurBar.setVisibility(mode==1?View.VISIBLE:View.GONE);blurText.setVisibility(mode==1?View.VISIBLE:View.GONE);previewToggle.setVisibility(mode==1?View.VISIBLE:View.GONE);
+    modePhoto.setTextColor(-1);modePortrait.setTextColor(-1);modeVideo.setTextColor(-1);modePhoto.setBackground(round(mode==0?0xff333333:Color.BLACK,26));modePortrait.setBackground(round(mode==1?0xff333333:Color.BLACK,26));modeVideo.setBackground(round(mode==2?0xff333333:Color.BLACK,26));
+    blurBar.setVisibility(View.GONE);blurText.setVisibility(View.GONE);previewToggle.setVisibility(View.GONE);portraitTools.setVisibility(mode==1?View.VISIBLE:View.GONE);bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);editTools.setVisibility(mode==2?View.VISIBLE:View.GONE);
     flashBtn.setVisibility(front?View.VISIBLE:View.GONE);torchBtn.setVisibility(front?View.GONE:View.VISIBLE);quality.setVisibility(mode==2?View.VISIBLE:View.GONE);
     pauseBtn.setVisibility(mode==2&&recording!=null?View.VISIBLE:View.GONE);pauseBtn.setText(paused?"▶ Retomar":"Ⅱ Pausar");
     trimBtn.setVisibility(mode==2&&lastVideo!=null&&recording==null?View.VISIBLE:View.GONE);overlayBtn.setEnabled(canChange());flip.setEnabled(canChange());
-    shutter.setText(countdown!=null?"×":mode==2&&recording!=null?"■":"●");shutter.setTextSize(34);shutter.setTextColor(mode==2?0xfff64f55:-1);GradientDrawable d=round(0xff181818,50);d.setStroke(dp(3),mode==2?0xfff64f55:-1);shutter.setBackground(d);
+    shutter.setText(countdown!=null?"×":mode==2&&recording!=null?"■":"");shutter.setTextSize(30);shutter.setTextColor(mode==2?Color.WHITE:Color.BLACK);GradientDrawable inner=round(mode==2?0xffef454b:Color.WHITE,50);GradientDrawable outer=round(Color.BLACK,50);outer.setStroke(dp(2),Color.WHITE);android.graphics.drawable.LayerDrawable d=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer,inner});d.setLayerInset(1,dp(6),dp(6),dp(6),dp(6));shutter.setBackground(d);
     shutter.setContentDescription(mode==2?(recording==null?"Gravar":"Parar"):"Tirar foto");
   }
   void selectMode(int m){if(!canChange()||mode==m)return;mode=m;updateButtons();bind();}
@@ -252,7 +266,7 @@ public class MainActivity extends ComponentActivity {
       public void onImageSaved(ImageCapture.OutputFileResults r){processPortrait(file,strength);}
     });
   }
-  void finishPhoto(String s){busy=false;shutter.setEnabled(true);updateButtons();say(s);}
+  void finishPhoto(String s){busy=false;shutter.setEnabled(true);updateButtons();refreshThumbnail();say(s);}
   void processPortrait(File file,int strength){
     Bitmap source=null;
     try{
@@ -270,7 +284,7 @@ public class MainActivity extends ComponentActivity {
       segmenter.process(InputImage.fromBitmap(small,0))
         .addOnSuccessListener(worker,mask->{
           Bitmap result=null;
-          try{result=compose(original,mask,strength,true);applyShadows(result,captureLift);paintSticker(result,sticker,sx,sy);lastMedia=saveBitmap(result);runOnUiThread(()->finishPhoto("Retrato salvo na galeria."));}
+          try{result=compose(original,mask,strength,true);if(circleBokeh||studioLight||cinema!=0)TBXPortrait.apply(original,result,mask,strength,circleBokeh,studioLight,cinema);applyShadows(result,captureLift);paintSticker(result,sticker,sx,sy);lastMedia=saveBitmap(result);runOnUiThread(()->finishPhoto("Retrato salvo na galeria."));}
           catch(Exception e){fallback(file,"Falha no efeito; foto original salva.");}
           finally{if(result!=null)result.recycle();if(small!=original)small.recycle();original.recycle();file.delete();}
         }).addOnFailureListener(worker,e->{fallback(file,"Segmentação indisponível; foto original salva.");if(small!=original)small.recycle();original.recycle();file.delete();});
@@ -328,7 +342,7 @@ public class MainActivity extends ComponentActivity {
       recording=pending.start(ContextCompat.getMainExecutor(this),event->{
         if(event instanceof VideoRecordEvent.Start){tone(ToneGenerator.TONE_PROP_ACK);clock.setBase(started);clock.setVisibility(View.VISIBLE);clock.start();say(audio?"Gravando…":"Gravando sem áudio…");}
         if(event instanceof VideoRecordEvent.Finalize){tone(ToneGenerator.TONE_PROP_BEEP2);VideoRecordEvent.Finalize f=(VideoRecordEvent.Finalize)event;recording=null;paused=false;finishing=false;clock.stop();clock.setVisibility(View.GONE);shutter.setEnabled(true);
-          if(!f.hasError()){lastVideo=f.getOutputResults().getOutputUri();lastMedia=lastVideo;say("Vídeo salvo.");if(b!=null||lift>0)exportVideo(lastVideo,0,-1,b,x,y,lift);}else say("Erro: "+f.getError());updateButtons();}
+          if(!f.hasError()){lastVideo=f.getOutputResults().getOutputUri();lastMedia=lastVideo;refreshThumbnail();say("Vídeo salvo.");if(b!=null||lift>0)exportVideo(lastVideo,0,-1,b,x,y,lift);}else say("Erro: "+f.getError());updateButtons();}
       });updateButtons();
     }catch(Exception e){say("Não foi possível gravar: "+e.getMessage());}
   }
@@ -347,7 +361,7 @@ public class MainActivity extends ComponentActivity {
     }catch(Exception e){out.delete();finishExport("Edição indisponível; original preservado.");}
   }
   Uri copyVideo(File f)throws IOException{ContentValues v=media(".mp4","video/mp4",Environment.DIRECTORY_MOVIES);v.put(MediaStore.MediaColumns.IS_PENDING,1);Uri u=getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,v);if(u==null)throw new IOException();try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(u)){if(out==null)throw new IOException();byte[] data=new byte[65536];int n;while((n=in.read(data))!=-1)out.write(data,0,n);}catch(Exception e){getContentResolver().delete(u,null,null);throw new IOException(e);}v.clear();v.put(MediaStore.MediaColumns.IS_PENDING,0);getContentResolver().update(u,v,null,null);return u;}
-  void finishExport(String m){exporting=false;transformer=null;shutter.setEnabled(true);updateButtons();say(m);}
+  void finishExport(String m){exporting=false;transformer=null;shutter.setEnabled(true);updateButtons();refreshThumbnail();say(m);}
   @Override protected void onStop(){if(countdown!=null)cancelCountdown();if(recording!=null&&!finishing){finishing=true;recording.stop();}super.onStop();}
   @Override protected void onDestroy(){if(provider!=null)provider.unbindAll();if(transformer!=null)transformer.cancel();if(segmenter!=null)segmenter.close();if(previewSegmenter!=null)previewSegmenter.close();if(tones!=null)tones.release();galleryWorker.shutdown();analysisWorker.shutdown();worker.shutdown();super.onDestroy();}
 }
