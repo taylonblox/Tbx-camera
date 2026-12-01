@@ -41,10 +41,10 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/tbx-signing.p12"
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk TBX-Camera-V4.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk TBX-Camera-V4.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: TBX-Camera-V4.1
-          path: TBX-Camera-V4.1.apk
+          name: TBX-Camera-V4.2
+          path: TBX-Camera-V4.2.apk
           retention-days: 7
           if-no-files-found: error

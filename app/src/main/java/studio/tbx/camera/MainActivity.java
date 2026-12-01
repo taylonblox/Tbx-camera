@@ -29,6 +29,7 @@ import androidx.media3.common.Effect;
 import androidx.media3.transformer.*;
 import com.google.common.collect.ImmutableList;
 import java.util.Collections;
+import java.util.Set;
 import androidx.activity.ComponentActivity;
 import androidx.core.content.ContextCompat;
 import androidx.camera.core.*;
@@ -46,7 +47,7 @@ import java.util.concurrent.*;
 @androidx.media3.common.util.UnstableApi
 public class MainActivity extends ComponentActivity {
   private PreviewView preview; private TextView status, blurText;
-  private Button shutter, flip, modePhoto, modePortrait, modeVideo, quality;
+  private Button shutter, flip, modePhoto, modePortrait, modeVideo, quality, fpsBtn;
   private SeekBar blurBar; private Switch lights;
   private ProcessCameraProvider provider; private androidx.camera.core.Camera camera;
   private ImageCapture photo; private VideoCapture<Recorder> video;
@@ -60,7 +61,7 @@ public class MainActivity extends ComponentActivity {
   private Bitmap sticker; private float sx=.5f,sy=.22f;
   private Uri lastVideo;private Transformer transformer;private Chronometer clock;
   private long started,pauseTime,pausedTotal;
-  private int timerSeconds=0; private CountDownTimer countdown;private TextView countdownText;
+  private int timerSeconds=0; private int videoFps=30; private CountDownTimer countdown;private TextView countdownText;
   private Button timerBtn,zoomBtn,torchBtn,lightBtn;private boolean torch=false,manualLight=false;
   private float manualEV=0f;private volatile int portraitStyle=1;
   private ToneGenerator tones;private boolean sounds=true;
@@ -72,7 +73,7 @@ public class MainActivity extends ComponentActivity {
   private float smoothedEV=0;private long lastEV=0;
   private boolean previewReady=false;
   private volatile boolean livePortrait=true;private volatile int shadowLift=75;
-  private TBXLivePreview liveEffect;private FrameLayout previewLayer;private volatile boolean gpuPreview=false;private volatile boolean liveLight=true;private volatile long maskGeneration=0;private volatile long lastMaskTime=0;private Bitmap maskBitmap;private int maskAspectW=0,maskAspectH=0;
+  
   private volatile int captureLift=75;private Button shadowBtn;private Switch previewToggle;
   private LinearLayout portraitTools,editTools;private Button bokehBtn;private volatile boolean circleBokeh=true,studioLight=false;private volatile int cinema=0;private ImageView galleryThumb;
   private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -91,17 +92,15 @@ public class MainActivity extends ComponentActivity {
     if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(0,b.top,0,b.bottom);return i;});
     LinearLayout header=new LinearLayout(this);header.setPadding(dp(16),dp(2),dp(12),0);header.setGravity(Gravity.CENTER_VERTICAL);TextView brand=label("TBX Camera",21);brand.setTypeface(null,android.graphics.Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,dp(37),1));Button settings=button("⚙",()->settingsDialog());settings.setTextSize(22);header.addView(settings,new LinearLayout.LayoutParams(dp(48),dp(37)));root.addView(header);
     LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-    flashBtn=button("☀ Cor",()->flashDialog());quality=button("1080p",()->{if(canChange()){hd=!hd;quality.setText(hd?"1080p":"720p");if(mode==2)bind();}});
-    nightBtn=button("☾",()->{if(canChange()){night=!night;nightBtn.setTextColor(night?0xffffd36a:-1);bind();}});
+    flashBtn=button("☀ Cor",()->flashDialog());quality=button("1080p",()->{if(canChange()){hd=!hd;quality.setText(hd?"1080p":"720p");if(mode==2)bind();}});fpsBtn=button("30 FPS",()->fpsDialog());
+    nightBtn=button("☾",()->toggleNight());
     Button gb=button("▦",()->{gridOn=!gridOn;grid.setVisibility(gridOn?View.VISIBLE:View.GONE);});
     timerBtn=button("Timer",()->timerDialog());
     lights=new Switch(this);lights.setText("Luz");lights.setTextColor(-1);lights.setChecked(true);
     lights.setOnCheckedChangeListener((b,c)->{protect=c;manualLight=false;smoothedEV=0;if(camera!=null)applyEV(0);});
-    torchBtn=button("⚡",()->toggleTorch());add(top,flashBtn);add(top,torchBtn);add(top,quality);add(top,nightBtn);add(top,gb);add(top,timerBtn);root.addView(top);
+    torchBtn=button("⚡",()->toggleTorch());add(top,flashBtn);add(top,torchBtn);add(top,quality);add(top,fpsBtn);add(top,nightBtn);add(top,gb);add(top,timerBtn);root.addView(top);
     finder=new FrameLayout(this);preview=new PreviewView(this);preview.setImplementationMode(Build.VERSION.SDK_INT>=33?PreviewView.ImplementationMode.COMPATIBLE:PreviewView.ImplementationMode.PERFORMANCE);preview.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-    previewLayer=new FrameLayout(this);previewLayer.addView(preview,new FrameLayout.LayoutParams(-1,-1));finder.addView(previewLayer,new FrameLayout.LayoutParams(-1,-1));
-    if(Build.VERSION.SDK_INT>=33){try{liveEffect=new TBXLivePreview(previewLayer);gpuPreview=true;}catch(Exception e){gpuPreview=false;preview.setImplementationMode(PreviewView.ImplementationMode.PERFORMANCE);}}
-    previewLayer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{if(r-l!=orr-ol||b-t!=ob-ot)refreshLiveEffect();});
+    finder.addView(preview,new FrameLayout.LayoutParams(-1,-1));
     portraitPreview=new ImageView(this);portraitPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);portraitPreview.setVisibility(View.GONE);finder.addView(portraitPreview,new FrameLayout.LayoutParams(-1,-1));
     grid=new View(this){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);protected void onDraw(Canvas c){p.setColor(0x88ffffff);p.setStrokeWidth(dp(1));for(int i=1;i<3;i++){c.drawLine(getWidth()*i/3f,0,getWidth()*i/3f,getHeight(),p);c.drawLine(0,getHeight()*i/3f,getWidth(),getHeight()*i/3f,p);}}};
     grid.setVisibility(View.GONE);finder.addView(grid,new FrameLayout.LayoutParams(-1,-1));
@@ -117,13 +116,14 @@ public class MainActivity extends ComponentActivity {
     preview.setOnTouchListener((v,e)->{zoom.onTouchEvent(e);if(e.getAction()==MotionEvent.ACTION_UP&&!zoom.isInProgress()&&camera!=null){MeteringPoint p=preview.getMeteringPointFactory().createPoint(e.getX(),e.getY());camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).setAutoCancelDuration(3,TimeUnit.SECONDS).build());v.performClick();}return true;});
     status=label("Iniciando câmera…",11);status.setGravity(Gravity.CENTER);status.setPadding(0,0,0,0);root.addView(status);
     blurText=label("Desfoque • 80%",13);blurText.setGravity(Gravity.CENTER);root.addView(blurText);
-    blurBar=newSlider();blurBar.setMax(100);blurBar.setProgress(80);blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean u){blur=p;blurStrength=p;blurText.setText("Desfoque • "+p+"%");if(p==0)hidePortrait();refreshLiveEffect();}});root.addView(blurBar);
-    previewToggle=new Switch(this);previewToggle.setText("Prévia do desfoque (experimental)");previewToggle.setTextColor(-1);previewToggle.setChecked(true);previewToggle.setOnCheckedChangeListener((v,on)->{livePortrait=on;if(!on)hidePortrait();refreshLiveEffect();});previewToggle.setVisibility(View.GONE);
+    blurBar=newSlider();blurBar.setMax(100);blurBar.setProgress(80);blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean u){blur=p;blurStrength=p;blurText.setText("Desfoque • "+p+"%");if(p==0)hidePortrait();}});root.addView(blurBar);
+    previewToggle=new Switch(this);previewToggle.setText("Prévia do retrato");previewToggle.setTextColor(-1);previewToggle.setTextSize(12);previewToggle.setPadding(dp(8),0,dp(8),0);previewToggle.setBackground(round(0xff1a1a1a,16));previewToggle.setChecked(livePortrait);previewToggle.setOnCheckedChangeListener((v,on)->{livePortrait=on;if(!on)hidePortrait();say(on?"Prévia do retrato ligada":"Prévia do retrato desligada");});previewToggle.setVisibility(View.GONE);
     LinearLayout adjustments=new LinearLayout(this);zoomBtn=button("1×",()->zoomDialog());lightBtn=button("◐ Luz",()->lightDialog());shadowBtn=button("HDR",()->shadowDialog());add(adjustments,zoomBtn);add(adjustments,lightBtn);add(adjustments,shadowBtn);add(adjustments,button("＋ Foto",()->chooseSticker()));root.addView(adjustments);
     HorizontalScrollView rail=new HorizontalScrollView(this);rail.setHorizontalScrollBarEnabled(false);
     portraitTools=new LinearLayout(this);portraitTools.setPadding(dp(7),0,dp(7),0);
+    portraitTools.addView(previewToggle,new LinearLayout.LayoutParams(dp(154),dp(56)));
     bokehBtn=chip("◉\nBokeh",()->bokehDialog());portraitTools.addView(bokehBtn);
-    portraitTools.addView(chip("☀\nEstúdio",()->studioDialog()));portraitTools.addView(chip("▱\nDesfoque",()->depthDialog()));portraitTools.addView(chip("◉\nPrévia",()->{livePortrait=!livePortrait;previewToggle.setChecked(livePortrait);if(!livePortrait)hidePortrait();refreshLiveEffect();say(livePortrait?"Prévia do retrato ligada":"Prévia do retrato desligada");}));portraitTools.addView(chip("▣\nCinema",()->cinemaDialog()));portraitTools.addView(chip("HDR\nTBX Light",()->shadowDialog()));portraitTools.addView(chip("☾\nNoite",()->{if(canChange()){night=!night;nightBtn.setTextColor(night?0xffffd36a:-1);bind();}}));
+    portraitTools.addView(chip("☀\nEstúdio",()->studioDialog()));portraitTools.addView(chip("▱\nDesfoque",()->depthDialog()));portraitTools.addView(chip("▣\nCinema",()->cinemaDialog()));portraitTools.addView(chip("HDR\nTBX Light",()->shadowDialog()));portraitTools.addView(chip("☾\nNoite",()->toggleNight()));
     rail.addView(portraitTools);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-1,dp(64),Gravity.BOTTOM);finder.addView(rail,rp);
     editTools=new LinearLayout(this);overlayBtn=button("＋ Foto",()->chooseSticker());pauseBtn=button("Ⅱ Pausar",()->pauseVideo());trimBtn=button("✂ Cortar",()->trimDialog());add(editTools,overlayBtn);add(editTools,pauseBtn);add(editTools,trimBtn);root.addView(editTools);
     LinearLayout modes=new LinearLayout(this);modePhoto=button("FOTO",()->selectMode(0));modePortrait=button("RETRATO",()->selectMode(1));modeVideo=button("VÍDEO",()->selectMode(2));add(modes,modePortrait);add(modes,modePhoto);add(modes,modeVideo);root.addView(modes);
@@ -174,7 +174,7 @@ public class MainActivity extends ComponentActivity {
     TextView t=label("Claridade do ambiente: "+shadowLift+"%",18);p.addView(t);
     TextView hint=label("Recupera sombras e tons médios, preservando lâmpadas. O vídeo corrigido é exportado após gravar.",13);p.addView(hint);
     Switch live=new Switch(this);live.setText("Claridade ao vivo (GPU)");live.setTextColor(-1);live.setChecked(liveLight&&gpuPreview);live.setEnabled(gpuPreview);p.addView(live);live.setOnCheckedChangeListener((v,on)->{liveLight=on;refreshLiveEffect();});
-    SeekBar b=newSlider();b.setMax(100);b.setProgress(shadowLift);p.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean u){shadowLift=n;t.setText("Claridade do ambiente: "+n+"%");shadowBtn.setText("HDR "+n+"%");refreshLiveEffect();}});
+    SeekBar b=newSlider();b.setMax(100);b.setProgress(shadowLift);p.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int n,boolean u){shadowLift=n;t.setText("Claridade do ambiente: "+n+"%");shadowBtn.setText("HDR "+n+"%");}});
     showPanel("TBX HDR • Claridade",p,"Concluir",null);}
   void styleDialog(){String[] options={"Natural","Luz suave","Contraste suave"};new AlertDialog.Builder(this).setTitle("Estilo do retrato").setSingleChoiceItems(options,portraitStyle,(d,n)->{portraitStyle=n;d.dismiss();}).setNeutralButton(sounds?"Desligar sons":"Ligar sons",(d,n)->sounds=!sounds).setNegativeButton("Fechar",null).show();}
   void toggleTorch(){if(front||camera==null||!camera.getCameraInfo().hasFlashUnit())return;torch=!torch;camera.getCameraControl().enableTorch(torch);torchBtn.setTextColor(torch?0xffffd36a:-1);}
@@ -210,13 +210,17 @@ public class MainActivity extends ComponentActivity {
   void say(String s){status.setText(s);}
   void updateButtons(){
     modePhoto.setTextColor(-1);modePortrait.setTextColor(-1);modeVideo.setTextColor(-1);modePhoto.setBackground(round(mode==0?0xff242424:Color.BLACK,22));modePortrait.setBackground(round(mode==1?0xff242424:Color.BLACK,22));modeVideo.setBackground(round(mode==2?0xff242424:Color.BLACK,22));
-    blurBar.setVisibility(View.GONE);blurText.setVisibility(View.GONE);previewToggle.setVisibility(View.GONE);portraitTools.setVisibility(mode==1?View.VISIBLE:View.GONE);bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);editTools.setVisibility(mode==2&&(recording!=null||lastVideo!=null)?View.VISIBLE:View.GONE);
+    blurBar.setVisibility(View.GONE);blurText.setVisibility(View.GONE);previewToggle.setVisibility(mode==1?View.VISIBLE:View.GONE);previewToggle.setChecked(livePortrait);previewToggle.setEnabled(canChange());portraitTools.setVisibility(mode==1?View.VISIBLE:View.GONE);bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);fpsBtn.setVisibility(mode==2?View.VISIBLE:View.GONE);fpsBtn.setText(videoFps==0?"FPS Auto":videoFps+" FPS");editTools.setVisibility(mode==2&&(recording!=null||lastVideo!=null)?View.VISIBLE:View.GONE);
     flashBtn.setVisibility(front?View.VISIBLE:View.GONE);torchBtn.setVisibility(front?View.GONE:View.VISIBLE);quality.setVisibility(mode==2?View.VISIBLE:View.GONE);
     pauseBtn.setVisibility(mode==2&&recording!=null?View.VISIBLE:View.GONE);pauseBtn.setText(paused?"▶ Retomar":"Ⅱ Pausar");
     trimBtn.setVisibility(mode==2&&lastVideo!=null&&recording==null?View.VISIBLE:View.GONE);overlayBtn.setEnabled(canChange());flip.setEnabled(canChange());
     shutter.setText(countdown!=null?"×":mode==2&&recording!=null?"■":"");shutter.setTextSize(30);shutter.setTextColor(mode==2?Color.WHITE:Color.BLACK);GradientDrawable inner=round(mode==2?0xffef454b:Color.WHITE,50);GradientDrawable outer=round(Color.BLACK,50);outer.setStroke(dp(2),Color.WHITE);android.graphics.drawable.LayerDrawable d=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer,inner});d.setLayerInset(1,dp(6),dp(6),dp(6),dp(6));shutter.setBackground(d);
     shutter.setContentDescription(mode==2?(recording==null?"Gravar":"Parar"):"Tirar foto");
   }
+  Range<Integer> fpsRange(androidx.camera.core.CameraInfo info,int requested){if(info==null)return null;Set<Range<Integer>> ranges=info.getSupportedFrameRateRanges();if(ranges==null||ranges.isEmpty())return null;Range<Integer> best=null;int span=Integer.MAX_VALUE;for(Range<Integer> r:ranges){if(r.getLower()==requested&&r.getUpper()==requested)return r;if(r.getLower()<=requested&&r.getUpper()>=requested){int width=r.getUpper()-r.getLower();if(width<span){span=width;best=r;}}}return best;}
+  boolean exactFps(androidx.camera.core.CameraInfo info,int requested){if(info==null)return false;Set<Range<Integer>> ranges=info.getSupportedFrameRateRanges();if(ranges==null)return false;for(Range<Integer> r:ranges)if(r.getLower()==requested&&r.getUpper()==requested)return true;return false;}
+  void fpsDialog(){if(!canChange()||mode!=2)return;androidx.camera.core.CameraInfo info=camera!=null?camera.getCameraInfo():null;ArrayList<Integer> values=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();values.add(0);labels.add("Automático");if(exactFps(info,24)){values.add(24);labels.add("24 FPS • cinema");}if(fpsRange(info,30)!=null){values.add(30);labels.add("30 FPS • normal");}boolean has60=!night&&fpsRange(info,60)!=null;if(has60){values.add(60);labels.add("60 FPS • mais fluido");}int selected=values.indexOf(videoFps);if(selected<0)selected=0;String note=has60?"60 FPS é um alvo; a câmera pode variar conforme a resolução e a combinação de recursos.":"60 FPS não foi informado como compatível pela câmera atual.\n\nA tela de 60 Hz não garante gravação a 60 FPS.";if(night)note+="\n\nO modo Noite limita a seleção de FPS alto.";new AlertDialog.Builder(this).setTitle("FPS do vídeo").setMessage(note).setSingleChoiceItems(labels.toArray(new String[0]),selected,(d,n)->{videoFps=values.get(n);if(videoFps==60&&night){night=false;nightBtn.setTextColor(-1);}fpsBtn.setText(videoFps==0?"FPS Auto":videoFps+" FPS");d.dismiss();bind();}).setNegativeButton("Cancelar",null).show();}
+  void toggleNight(){if(!canChange())return;night=!night;if(night&&videoFps==60){videoFps=30;fpsBtn.setText("30 FPS");}nightBtn.setTextColor(night?0xffffd36a:-1);bind();}
   void selectMode(int m){if(!canChange()||mode==m)return;mode=m;updateButtons();bind();}
   @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);
     if(r==1&&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)startCamera();
@@ -225,8 +229,7 @@ public class MainActivity extends ComponentActivity {
   void startCamera(){var f=ProcessCameraProvider.getInstance(this);f.addListener(()->{try{provider=f.get();bind();}catch(Exception e){say("Câmera indisponível: "+e.getMessage());}},ContextCompat.getMainExecutor(this));}
   void bind(){
     if(provider==null)return;generation++;long token=generation;exposure=0;lastSample=0;lastPortrait=0;lastEV=0;smoothedEV=0;torch=false;torchBtn.setTextColor(-1);hidePortrait();zoomBtn.setText("1× Zoom");
-    provider.unbindAll(); camera=null;photo=null;video=null;
-    CameraSelector sel=front?CameraSelector.DEFAULT_FRONT_CAMERA:CameraSelector.DEFAULT_BACK_CAMERA;
+    CameraSelector sel=front?CameraSelector.DEFAULT_FRONT_CAMERA:CameraSelector.DEFAULT_BACK_CAMERA;androidx.camera.core.CameraInfo selectedInfo=null;try{selectedInfo=provider.getCameraInfo(sel);}catch(Exception ignored){}if(mode==2&&night&&videoFps==60){videoFps=30;fpsBtn.setText("30 FPS");}Range<Integer> requestedFps=mode==2&&videoFps>0?fpsRange(selectedInfo,videoFps):null;if(mode==2&&videoFps>0&&requestedFps==null){videoFps=0;fpsBtn.setText("FPS Auto");}provider.unbindAll(); camera=null;photo=null;video=null;
     Preview p=new Preview.Builder().build(); p.setSurfaceProvider(preview.getSurfaceProvider());
     ImageAnalysis a=new ImageAnalysis.Builder().setTargetResolution(new Size(320,240)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
     a.setAnalyzer(analysisWorker,frame->analyze(frame,token));
@@ -234,11 +237,11 @@ public class MainActivity extends ComponentActivity {
       if(mode==2){
         Recorder rec=new Recorder.Builder().setQualitySelector(QualitySelector.from(hd?Quality.FHD:Quality.HD,FallbackStrategy.lowerQualityOrHigherThan(Quality.HD))).build();
         VideoCapture.Builder<Recorder> vb=new VideoCapture.Builder<>(rec);
-        if(!night)vb.setTargetFrameRate(new Range<>(30,30));else vb.setTargetFrameRate(new Range<>(15,30));
+        if(videoFps>0&&requestedFps!=null)vb.setTargetFrameRate(requestedFps);else if(night)vb.setTargetFrameRate(new Range<>(15,30));
         try{if(Recorder.getVideoCapabilities(provider.getCameraInfo(sel)).isStabilizationSupported())vb.setVideoStabilizationEnabled(true);}catch(Exception ignored){}
         video=vb.build();
-        try{camera=provider.bindToLifecycle(this,sel,p,video,a);say("Vídeo • 30 FPS desejados • proteção adaptativa");}
-        catch(Exception e){provider.unbindAll();camera=provider.bindToLifecycle(this,sel,p,video);say("Vídeo • análise de luz indisponível neste modo");}
+        try{camera=provider.bindToLifecycle(this,sel,p,video,a);say("Vídeo • "+(videoFps==0?"FPS automático":videoFps+" FPS desejados")+" • proteção adaptativa");}
+        catch(Exception e){provider.unbindAll();if(videoFps==60){videoFps=0;fpsBtn.setText("FPS Auto");Recorder fallbackRec=new Recorder.Builder().setQualitySelector(QualitySelector.from(hd?Quality.FHD:Quality.HD,FallbackStrategy.lowerQualityOrHigherThan(Quality.HD))).build();VideoCapture.Builder<Recorder> fallbackBuilder=new VideoCapture.Builder<>(fallbackRec);if(night)fallbackBuilder.setTargetFrameRate(new Range<>(15,30));try{if(Recorder.getVideoCapabilities(provider.getCameraInfo(sel)).isStabilizationSupported())fallbackBuilder.setVideoStabilizationEnabled(true);}catch(Exception ignored){}video=fallbackBuilder.build();try{camera=provider.bindToLifecycle(this,sel,p,video,a);say("60 FPS não combinou com esta configuração; usando FPS automático.");}catch(Exception second){provider.unbindAll();camera=provider.bindToLifecycle(this,sel,p,video);say("Vídeo automático • análise de luz indisponível");}}else{provider.unbindAll();camera=provider.bindToLifecycle(this,sel,p,video);say("Vídeo • análise de luz indisponível neste modo");}}
       }else{
         photo=new ImageCapture.Builder().setCaptureMode(night?ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY:ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).setJpegQuality(96).build();
         try{camera=provider.bindToLifecycle(this,sel,p,photo,a);say(mode==1?"Retrato • desfoque aplicado ao salvar":"Foto • proteção adaptativa de luzes");}
@@ -247,8 +250,7 @@ public class MainActivity extends ComponentActivity {
     }catch(Exception e){say("Falha ao abrir a câmera: "+e.getMessage());}
     if(camera!=null){exposure=0;applyEV(manualLight?manualEV:0);}refreshLiveEffect();
   }
-  void hidePortrait(){maskGeneration++;maskBitmap=null;if(portraitPreview!=null){portraitPreview.setVisibility(View.GONE);portraitPreview.setImageDrawable(null);}refreshLiveEffect();}
-  void refreshLiveEffect(){if(!gpuPreview||liveEffect==null)return;try{boolean portrait=mode==1&&livePortrait&&!busy&&blurStrength>0&&maskBitmap!=null;liveEffect.update(liveLight?shadowLift:0,portrait?blurStrength:0,portrait?maskBitmap:null,maskAspectW,maskAspectH);}catch(Exception e){gpuPreview=false;try{previewLayer.setRenderEffect(null);}catch(Exception ignored){}}}
+  void hidePortrait(){if(portraitPreview!=null){portraitPreview.setVisibility(View.GONE);portraitPreview.setImageDrawable(null);}}
   void applyEV(float ev){if(camera==null)return;ExposureState state=camera.getCameraInfo().getExposureState();if(!state.isExposureCompensationSupported())return;double step=state.getExposureCompensationStep().doubleValue();if(step<=0)return;Range<Integer> r=state.getExposureCompensationRange();int index=Math.max(r.getLower(),Math.min(r.getUpper(),(int)Math.round(ev/step)));if(index!=exposure||ev==0){exposure=index;camera.getCameraControl().setExposureCompensationIndex(index);}}
   void analyze(ImageProxy frame,long token){
     try{
@@ -257,18 +259,10 @@ public class MainActivity extends ComponentActivity {
         for(int j=0;j<frame.getHeight();j+=6)for(int i=0;i<frame.getWidth();i+=6){int off=j*row+i*pix;if(off>=b.limit())continue;int v=b.get(off)&255;hist[v]++;total++;if(i>frame.getWidth()/4&&i<frame.getWidth()*3/4&&j>frame.getHeight()/4&&j<frame.getHeight()*3/4){center+=v;centerN++;}}
         if(total>0&&centerN>0){float target=TBXLight.target(hist,total,(float)center/centerN);runOnUiThread(()->{if(token!=generation||camera==null||!protect||manualLight)return;smoothedEV=smoothedEV*.68f+target*.32f;applyEV(smoothedEV);});}
       }
-      if(mode==1&&livePortrait&&!busy&&blurStrength>0&&now-lastPortrait>=(gpuPreview?220:450)&&previewWorking.compareAndSet(false,true)){
-        lastPortrait=now;final long mg=maskGeneration;
-        try{Bitmap raw=frame.toBitmap();Matrix m=new Matrix();m.postRotate(frame.getImageInfo().getRotationDegrees());if(front)m.postScale(-1,1);Bitmap rotated=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),m,true);if(raw!=rotated)raw.recycle();
-          final int aw=rotated.getWidth(),ah=rotated.getHeight();float scale=Math.min(1f,256f/Math.max(aw,ah));Bitmap image=Bitmap.createScaledBitmap(rotated,Math.max(1,Math.round(aw*scale)),Math.max(1,Math.round(ah*scale)),true);if(image!=rotated)rotated.recycle();
-          final int strength=blurStrength;
-          previewSegmenter.process(InputImage.fromBitmap(image,0)).addOnSuccessListener(analysisWorker,mask->{try{
-            if(gpuPreview){int mw=mask.getWidth(),mh=mask.getHeight();FloatBuffer buf=mask.getBuffer().order(ByteOrder.nativeOrder()).asFloatBuffer();buf.rewind();int[] pixels=new int[mw*mh];float max=0;
-              for(int i=0;i<pixels.length;i++){float v=buf.get();max=Math.max(max,v);int n=Math.round(255*Math.max(0,Math.min(1,v)));pixels[i]=0xff000000|(n<<16)|(n<<8)|n;}
-              final Bitmap matte=max>.48f?Bitmap.createBitmap(pixels,mw,mh,Bitmap.Config.ARGB_8888):null;
-              runOnUiThread(()->{if(token==generation&&mg==maskGeneration&&mode==1&&livePortrait&&!busy&&blurStrength>0){maskBitmap=matte;maskAspectW=aw;maskAspectH=ah;lastMaskTime=SystemClock.elapsedRealtime();refreshLiveEffect();}else if(matte!=null)matte.recycle();});
-            }else{Bitmap result=compose(image,mask,strength,false);runOnUiThread(()->{if(token==generation&&mg==maskGeneration&&mode==1&&livePortrait&&blurStrength>0&&!busy){portraitPreview.setImageBitmap(result);portraitPreview.setVisibility(View.VISIBLE);}else result.recycle();});}
-          }catch(Exception e){runOnUiThread(()->{if(token==generation&&mg==maskGeneration)hidePortrait();});}finally{image.recycle();previewWorking.set(false);}}).addOnFailureListener(analysisWorker,e->{image.recycle();previewWorking.set(false);runOnUiThread(()->{if(token==generation&&mg==maskGeneration)hidePortrait();});});
+      if(mode==1&&livePortrait&&!busy&&blurStrength>0&&now-lastPortrait>=450&&previewWorking.compareAndSet(false,true)){
+        lastPortrait=now;try{Bitmap raw=frame.toBitmap();Matrix m=new Matrix();m.postRotate(frame.getImageInfo().getRotationDegrees());if(front)m.postScale(-1,1);Bitmap rotated=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),m,true);if(raw!=rotated)raw.recycle();
+          final Bitmap image=rotated;final int strength=blurStrength;
+          previewSegmenter.process(InputImage.fromBitmap(image,0)).addOnSuccessListener(analysisWorker,mask->{try{Bitmap result=compose(image,mask,strength,false);runOnUiThread(()->{if(token==generation&&mode==1&&livePortrait&&blurStrength>0&&!busy){portraitPreview.setImageBitmap(result);portraitPreview.setVisibility(View.VISIBLE);}else result.recycle();});}catch(Exception e){runOnUiThread(()->{if(token==generation)hidePortrait();});}finally{image.recycle();previewWorking.set(false);}}).addOnFailureListener(analysisWorker,e->{image.recycle();previewWorking.set(false);runOnUiThread(()->{if(token==generation)hidePortrait();});});
         }catch(Exception e){previewWorking.set(false);}
       }
     }catch(Exception ignored){}finally{frame.close();}
