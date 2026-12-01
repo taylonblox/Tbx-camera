@@ -47,7 +47,7 @@ import java.util.concurrent.*;
 @androidx.media3.common.util.UnstableApi
 public class MainActivity extends ComponentActivity {
   private PreviewView preview; private TextView status, blurText;
-  private Button shutter, flip, modePhoto, modePortrait, modeVideo, quality, fpsBtn;
+  private Button shutter, flip, modePhoto, modePortrait, modeVideo, quality, fpsBtn, focusLockBtn;
   private SeekBar blurBar; private Switch lights;
   private ProcessCameraProvider provider; private androidx.camera.core.Camera camera;
   private ImageCapture photo; private VideoCapture<Recorder> video;
@@ -56,7 +56,7 @@ public class MainActivity extends ComponentActivity {
   private volatile int mode=0;private int blur=80, exposure=0;
   private FrameLayout finder; private ImageView stickerView; private View border,grid;
   private Button flashBtn,pauseBtn,trimBtn,overlayBtn,nightBtn;
-  private boolean flashOn=false,paused=false,night=false,gridOn=false,timer=false,finishing=false,exporting=false;
+  private boolean flashOn=false,paused=false,night=false,gridOn=false,timer=false,finishing=false,exporting=false,focusLocked=false;
   private int flashColor=0xffffe6c6,power=70;
   private Bitmap sticker; private float sx=.5f,sy=.22f;
   private Uri lastVideo;private Transformer transformer;private Chronometer clock;
@@ -113,12 +113,12 @@ public class MainActivity extends ComponentActivity {
     countdownText=label("",64);countdownText.setGravity(Gravity.CENTER);countdownText.setShadowLayer(8,0,2,Color.BLACK);countdownText.setVisibility(View.GONE);finder.addView(countdownText,new FrameLayout.LayoutParams(-1,-1));
     root.addView(finder,new LinearLayout.LayoutParams(-1,0,1));
     ScaleGestureDetector zoom=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){public boolean onScale(ScaleGestureDetector d){if(camera!=null&&camera.getCameraInfo().getZoomState().getValue()!=null){ZoomState z=camera.getCameraInfo().getZoomState().getValue();setZoom(z.getZoomRatio()*d.getScaleFactor());}return true;}});
-    preview.setOnTouchListener((v,e)->{zoom.onTouchEvent(e);if(e.getAction()==MotionEvent.ACTION_UP&&!zoom.isInProgress()&&camera!=null){MeteringPoint p=preview.getMeteringPointFactory().createPoint(e.getX(),e.getY());camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).setAutoCancelDuration(3,TimeUnit.SECONDS).build());v.performClick();}return true;});
+    preview.setOnTouchListener((v,e)->{zoom.onTouchEvent(e);if(e.getAction()==MotionEvent.ACTION_UP&&!zoom.isInProgress()&&camera!=null&&!focusLocked){MeteringPoint p=preview.getMeteringPointFactory().createPoint(e.getX(),e.getY());camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).setAutoCancelDuration(3,TimeUnit.SECONDS).build());v.performClick();}return true;});
     status=label("Iniciando câmera…",11);status.setGravity(Gravity.CENTER);status.setPadding(0,0,0,0);root.addView(status);
     blurText=label("Desfoque • 80%",13);blurText.setGravity(Gravity.CENTER);root.addView(blurText);
     blurBar=newSlider();blurBar.setMax(100);blurBar.setProgress(80);blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int p,boolean u){blur=p;blurStrength=p;blurText.setText("Desfoque • "+p+"%");if(p==0)hidePortrait();}});root.addView(blurBar);
     previewToggle=new Switch(this);previewToggle.setText("Prévia do retrato");previewToggle.setTextColor(-1);previewToggle.setTextSize(12);previewToggle.setPadding(dp(8),0,dp(8),0);previewToggle.setBackground(round(0xff1a1a1a,16));previewToggle.setChecked(livePortrait);previewToggle.setOnCheckedChangeListener((v,on)->{livePortrait=on;if(!on)hidePortrait();say(on?"Prévia do retrato ligada":"Prévia do retrato desligada");});previewToggle.setVisibility(View.GONE);
-    LinearLayout adjustments=new LinearLayout(this);zoomBtn=button("1×",()->zoomDialog());lightBtn=button("◐ Luz",()->lightDialog());shadowBtn=button("HDR",()->shadowDialog());add(adjustments,zoomBtn);add(adjustments,lightBtn);add(adjustments,shadowBtn);add(adjustments,button("＋ Foto",()->chooseSticker()));root.addView(adjustments);
+    LinearLayout adjustments=new LinearLayout(this);zoomBtn=button("1×",()->zoomDialog());lightBtn=button("◐ Luz",()->lightDialog());shadowBtn=button("HDR",()->shadowDialog());focusLockBtn=button("⌖ AF/AE",()->toggleFocusLock());add(adjustments,zoomBtn);add(adjustments,lightBtn);add(adjustments,shadowBtn);add(adjustments,focusLockBtn);add(adjustments,button("＋ Foto",()->chooseSticker()));root.addView(adjustments);
     HorizontalScrollView rail=new HorizontalScrollView(this);rail.setHorizontalScrollBarEnabled(false);
     portraitTools=new LinearLayout(this);portraitTools.setPadding(dp(7),0,dp(7),0);
     portraitTools.addView(previewToggle,new LinearLayout.LayoutParams(dp(154),dp(56)));
@@ -209,6 +209,7 @@ public class MainActivity extends ComponentActivity {
   void add(LinearLayout l,Button b){l.addView(b,new LinearLayout.LayoutParams(0,dp(40),1));}
   void say(String s){status.setText(s);}
   void updateButtons(){
+    if(focusLockBtn!=null){focusLockBtn.setText(focusLocked?"⌖ AF/AE 🔒":"⌖ AF/AE");focusLockBtn.setTextColor(focusLocked?0xffb2f5d9:-1);focusLockBtn.setEnabled(camera!=null&&!busy&&!exporting&&recording==null);}
     modePhoto.setTextColor(-1);modePortrait.setTextColor(-1);modeVideo.setTextColor(-1);modePhoto.setBackground(round(mode==0?0xff242424:Color.BLACK,22));modePortrait.setBackground(round(mode==1?0xff242424:Color.BLACK,22));modeVideo.setBackground(round(mode==2?0xff242424:Color.BLACK,22));
     blurBar.setVisibility(View.GONE);blurText.setVisibility(View.GONE);previewToggle.setVisibility(mode==1?View.VISIBLE:View.GONE);previewToggle.setChecked(livePortrait);previewToggle.setEnabled(canChange());portraitTools.setVisibility(mode==1?View.VISIBLE:View.GONE);bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);fpsBtn.setVisibility(mode==2?View.VISIBLE:View.GONE);fpsBtn.setText(fpsLabel());editTools.setVisibility(mode==2&&(recording!=null||lastVideo!=null)?View.VISIBLE:View.GONE);
     flashBtn.setVisibility(front?View.VISIBLE:View.GONE);torchBtn.setVisibility(front?View.GONE:View.VISIBLE);quality.setVisibility(mode==2?View.VISIBLE:View.GONE);
@@ -222,14 +223,15 @@ public class MainActivity extends ComponentActivity {
   void fpsDialog(){if(!canChange()||mode!=2)return;androidx.camera.core.CameraInfo info=camera!=null?camera.getCameraInfo():null;ArrayList<Integer> values=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();values.add(0);labels.add("Automático");if(exactFps(info,24)){values.add(24);labels.add("24 FPS • cinema");}if(fpsRange(info,30)!=null){values.add(30);labels.add("30 FPS • normal");}boolean has60=!night&&fpsRange(info,60)!=null;if(has60){values.add(60);labels.add("60 FPS • mais fluido");}int selected=values.indexOf(videoFps);if(selected<0)selected=0;String note=has60?"60 FPS é um alvo; a câmera pode variar conforme a resolução e a combinação de recursos.":"60 FPS não foi informado como compatível pela câmera atual.\n\nA tela de 60 Hz não garante gravação a 60 FPS.";if(night)note+="\n\nO modo Noite limita a seleção de FPS alto.";new AlertDialog.Builder(this).setTitle("FPS do vídeo").setMessage(note).setSingleChoiceItems(labels.toArray(new String[0]),selected,(d,n)->{videoFps=values.get(n);if(videoFps==60&&night){night=false;nightBtn.setTextColor(-1);}fpsBtn.setText(fpsLabel());d.dismiss();bind();}).setNegativeButton("Cancelar",null).show();}
   String fpsLabel(){return videoFps==0?"FPS Auto":night&&videoFps==30?"30 FPS max":videoFps+" FPS";}
   void toggleNight(){if(!canChange())return;night=!night;if(night&&videoFps==60)videoFps=30;fpsBtn.setText(fpsLabel());nightBtn.setTextColor(night?0xffffd36a:-1);bind();}
-  void selectMode(int m){if(!canChange()||mode==m)return;mode=m;updateButtons();bind();}
+  void toggleFocusLock(){if(camera==null||recording!=null||busy||exporting)return;focusLocked=!focusLocked;if(!focusLocked){camera.getCameraControl().cancelFocusAndMetering();say("Foco e exposição automáticos");}else{MeteringPoint p=preview.getMeteringPointFactory().createPoint(preview.getWidth()/2f,preview.getHeight()/2f);FocusMeteringAction.Builder b=new FocusMeteringAction.Builder(p).setAutoCancelDuration(5,TimeUnit.MINUTES);b.setFocusMode(FocusMeteringAction.FLAG_AF);b.setExposureMode(FocusMeteringAction.FLAG_AE);camera.getCameraControl().startFocusAndMetering(b.build());say("Foco/exposição travados por até 5 minutos");}updateButtons();}
+  void selectMode(int m){if(!canChange()||mode==m)return;mode=m;focusLocked=false;updateButtons();bind();}
   @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);
     if(r==1&&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)startCamera();
     else if(r==1)say("Permissão da câmera necessária.");
   }
   void startCamera(){var f=ProcessCameraProvider.getInstance(this);f.addListener(()->{try{provider=f.get();bind();}catch(Exception e){say("Câmera indisponível: "+e.getMessage());}},ContextCompat.getMainExecutor(this));}
   void bind(){
-    if(provider==null)return;generation++;long token=generation;exposure=0;lastSample=0;lastPortrait=0;lastEV=0;smoothedEV=0;torch=false;torchBtn.setTextColor(-1);hidePortrait();zoomBtn.setText("1× Zoom");
+    if(provider==null)return;generation++;long token=generation;focusLocked=false;if(focusLockBtn!=null)focusLockBtn.setText("⌖ AF/AE");exposure=0;lastSample=0;lastPortrait=0;lastEV=0;smoothedEV=0;torch=false;torchBtn.setTextColor(-1);hidePortrait();zoomBtn.setText("1× Zoom");
     CameraSelector sel=front?CameraSelector.DEFAULT_FRONT_CAMERA:CameraSelector.DEFAULT_BACK_CAMERA;androidx.camera.core.CameraInfo selectedInfo=null;try{selectedInfo=provider.getCameraInfo(sel);}catch(Exception ignored){}if(mode==2&&night&&videoFps==60){videoFps=30;fpsBtn.setText(fpsLabel());}Range<Integer> requestedFps=mode==2&&videoFps>0?fpsRange(selectedInfo,videoFps):null;if(mode==2&&videoFps>0&&requestedFps==null){videoFps=0;fpsBtn.setText("FPS Auto");}provider.unbindAll(); camera=null;photo=null;video=null;
     Preview p=new Preview.Builder().build(); p.setSurfaceProvider(preview.getSurfaceProvider());
     ImageAnalysis a=new ImageAnalysis.Builder().setTargetResolution(new Size(320,240)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
