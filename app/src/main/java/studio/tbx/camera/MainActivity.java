@@ -210,7 +210,8 @@ public class MainActivity extends ComponentActivity {
   void say(String s){status.setText(s);}
   void updateButtons(){
     if(focusLockBtn!=null){focusLockBtn.setText(focusLocked?"⌖ AF/AE 🔒":"⌖ AF/AE");focusLockBtn.setTextColor(focusLocked?0xffb2f5d9:-1);focusLockBtn.setEnabled(camera!=null&&!busy&&!exporting&&recording==null);}
-    audioMeterPanel.setVisibility(mode==2?View.VISIBLE:View.GONE);\n    modePhoto.setTextColor(-1);modePortrait.setTextColor(-1);modeVideo.setTextColor(-1);modePhoto.setBackground(round(mode==0?0xff242424:Color.BLACK,22));modePortrait.setBackground(round(mode==1?0xff242424:Color.BLACK,22));modeVideo.setBackground(round(mode==2?0xff242424:Color.BLACK,22));
+    audioMeterPanel.setVisibility(mode==2?View.VISIBLE:View.GONE);
+    modePhoto.setTextColor(-1);modePortrait.setTextColor(-1);modeVideo.setTextColor(-1);modePhoto.setBackground(round(mode==0?0xff242424:Color.BLACK,22));modePortrait.setBackground(round(mode==1?0xff242424:Color.BLACK,22));modeVideo.setBackground(round(mode==2?0xff242424:Color.BLACK,22));
     blurBar.setVisibility(View.GONE);blurText.setVisibility(View.GONE);previewToggle.setVisibility(mode==1?View.VISIBLE:View.GONE);previewToggle.setChecked(livePortrait);previewToggle.setEnabled(canChange());portraitTools.setVisibility(mode==1?View.VISIBLE:View.GONE);bokehBtn.setTextColor(circleBokeh?0xffffd36a:-1);fpsBtn.setVisibility(mode==2?View.VISIBLE:View.GONE);fpsBtn.setText(fpsLabel());editTools.setVisibility(mode==2&&(recording!=null||lastVideo!=null)?View.VISIBLE:View.GONE);
     flashBtn.setVisibility(front?View.VISIBLE:View.GONE);torchBtn.setVisibility(front?View.GONE:View.VISIBLE);quality.setVisibility(mode==2?View.VISIBLE:View.GONE);
     pauseBtn.setVisibility(mode==2&&recording!=null?View.VISIBLE:View.GONE);pauseBtn.setText(paused?"▶ Retomar":"Ⅱ Pausar");
