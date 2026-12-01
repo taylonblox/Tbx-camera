@@ -1,2 +1,2 @@
-# TBX Camera
-Android camera prototype by TBX Studio. CameraX, local ML Kit selfie segmentation, automatic highlight exposure compensation, photo/video capture, supported camera stabilization, tap focus, gallery saving. Portrait processing applies to saved photos; video background blur and dedicated voice isolation are not implemented in this version. No network permission. Build with GitHub Actions. Debug APK is intended for testing.
+# TBX Camera V2
+Native Android CameraX camera. Photo portrait blur (saved photo), highlight protection opt-in, front-only continuous colored screen light, timer, grid, pinch zoom, low-light mode, photo/comment overlay in photos and exported videos, pause/resume and trim last video. Media3 post-processing preserves original video. Live video portrait blur and dedicated voice isolation not yet implemented. Device testing needed. Debug signing may vary between runners.

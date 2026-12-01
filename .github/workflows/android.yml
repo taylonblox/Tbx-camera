@@ -26,9 +26,11 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Name APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk TBX-Camera-V2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: TBX-Camera-1.0-preview
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: TBX-Camera-V2
+          path: TBX-Camera-V2.apk
           retention-days: 7
           if-no-files-found: error
